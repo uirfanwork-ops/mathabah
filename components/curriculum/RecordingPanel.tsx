@@ -6,6 +6,7 @@ import { Sparkles, UploadCloud } from "lucide-react";
 
 import { analyzeSession, saveRecording } from "@/lib/curriculum/actions";
 import { parseTranscript } from "@/lib/curriculum/transcript";
+import { unwrap } from "@/lib/curriculum/result";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,7 +59,7 @@ export function RecordingPanel({
           transcript = { filename: file.name, text: parsed.text };
         }
         setStep("Saving…");
-        const { transcriptSaved } = await saveRecording({ sessionId, recordingUrl: url || null, transcript });
+        const { transcriptSaved } = unwrap(await saveRecording({ sessionId, recordingUrl: url || null, transcript }));
         (e.target as HTMLFormElement).reset();
         if (transcriptSaved) await runAnalysis();
         else setMessage({ ok: true, text: "Recording link saved." });

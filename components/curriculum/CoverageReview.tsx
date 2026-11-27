@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 
 import { saveReview, setPublished } from "@/lib/curriculum/actions";
+import { unwrap } from "@/lib/curriculum/result";
 import {
   ITEM_LABEL,
   coverageStats,
@@ -62,7 +63,9 @@ export function CoverageReview({
     });
   }
 
-  const save = () => saveReview({ sessionId, summary: text, items });
+  const save = async () => {
+    unwrap(await saveReview({ sessionId, summary: text, items }));
+  };
 
   return (
     <div className="space-y-6">
@@ -174,7 +177,7 @@ export function CoverageReview({
             type="button"
             variant="ghost"
             disabled={isPending}
-            onClick={() => run(() => setPublished(sessionId, false), "Hidden from students.")}
+            onClick={() => run(async () => { unwrap(await setPublished(sessionId, false)); }, "Hidden from students.")}
           >
             Unpublish
           </Button>
@@ -185,7 +188,7 @@ export function CoverageReview({
             onClick={() =>
               run(async () => {
                 await save();
-                await setPublished(sessionId, true);
+                unwrap(await setPublished(sessionId, true));
               }, "Published — enrolled students have been notified.")
             }
           >

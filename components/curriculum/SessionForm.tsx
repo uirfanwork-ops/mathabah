@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import { createSession, updateSession } from "@/lib/curriculum/actions";
+import { unwrap } from "@/lib/curriculum/result";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,10 +45,10 @@ export function SessionForm({
         startTransition(async () => {
           try {
             if (editing) {
-              await updateSession(fd);
+              unwrap(await updateSession(fd));
               setMessage({ ok: true, text: "Session saved." });
             } else {
-              await createSession(fd);
+              unwrap(await createSession(fd));
               formRef.current?.reset();
               setMessage({ ok: true, text: "Session added to the curriculum." });
             }

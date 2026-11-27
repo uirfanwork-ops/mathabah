@@ -21,7 +21,11 @@ export function DeleteSessionButton({ sessionId, courseId }: { sessionId: string
         startTransition(async () => {
           const fd = new FormData();
           fd.set("session_id", sessionId);
-          await deleteSession(fd);
+          const res = await deleteSession(fd);
+          if (!res.ok) {
+            alert(res.error);
+            return;
+          }
           router.push(`/teacher/my-courses/${courseId}`);
           router.refresh();
         });

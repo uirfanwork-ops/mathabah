@@ -9,6 +9,7 @@ import {
   extractSessionsFromSyllabus,
   type SessionDraft,
 } from "@/lib/curriculum/actions";
+import { unwrap } from "@/lib/curriculum/result";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,7 +44,7 @@ export function SyllabusImport({ courseId, syllabi }: { courseId: string; syllab
     setBusyId(id);
     startTransition(async () => {
       try {
-        const res = await extractSessionsFromSyllabus(id);
+        const res = unwrap(await extractSessionsFromSyllabus(id));
         if (!res.sessions.length) {
           setMessage({ ok: false, text: "No sessions could be found in that PDF." });
         } else {
@@ -63,9 +64,11 @@ export function SyllabusImport({ courseId, syllabi }: { courseId: string; syllab
     const keep = rows.filter((r) => r.keep && r.topic.trim());
     startTransition(async () => {
       try {
-        const { added } = await bulkCreateSessions(
-          courseId,
-          keep.map(({ keep: _k, ...d }) => d),
+        const { added } = unwrap(
+          await bulkCreateSessions(
+            courseId,
+            keep.map(({ keep: _k, ...d }) => d),
+          ),
         );
         setRows(null);
         setNote(null);

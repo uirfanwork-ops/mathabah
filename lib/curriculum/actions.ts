@@ -22,6 +22,21 @@ const AI_OFF_MESSAGE =
   "You can still write the class notes yourself below.";
 import { parseTranscript, plannedItems } from "@/lib/curriculum/transcript";
 
+/**
+ * Server actions return errors as data: Next.js replaces the message of a
+ * thrown error with a generic one in production, so teachers would never see
+ * why something failed.
+ */
+export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: string };
+async function act<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
+  try {
+    return { ok: true, data: await fn() };
+  } catch (e) {
+    console.error("[curriculum action]", e);
+    return { ok: false, error: e instanceof Error ? e.message : "Something went wrong" };
+  }
+}
+
 // Transcripts beyond this are truncated (≈ 6+ hours of speech).
 const MAX_TRANSCRIPT_CHARS = 600_000;
 
@@ -86,7 +101,7 @@ async function nextSessionNumber(svc: ReturnType<typeof createServiceRoleClient>
 // ─────────────────────────────────────────────────────────────────────────────
 // Sessions (the curriculum outline)
 // ─────────────────────────────────────────────────────────────────────────────
-export async function createSession(formData: FormData) {
+async function _createSession(formData: FormData) {
   const courseId = String(formData.get("course_id") ?? "");
   const mgr = await requireCourseManager(courseId);
   const input = cleanSessionInput(formData);
@@ -105,7 +120,7 @@ export async function createSession(formData: FormData) {
   return { id: data.id as string };
 }
 
-export async function updateSession(formData: FormData) {
+async function _updateSession(formData: FormData) {
   const sessionId = String(formData.get("session_id") ?? "");
   const { svc, mgr, session } = await requireSession(sessionId);
   const input = cleanSessionInput(formData);
@@ -118,7 +133,7 @@ export async function updateSession(formData: FormData) {
   revalidateCourse(session.course_id, sessionId);
 }
 
-export async function deleteSession(formData: FormData) {
+async function _deleteSession(formData: FormData) {
   const sessionId = String(formData.get("session_id") ?? "");
   const { svc, mgr, session } = await requireSession(sessionId);
   const { error } = await svc.from("course_sessions").delete().eq("id", sessionId);
@@ -138,7 +153,7 @@ export interface SessionDraft {
 }
 
 /** Add several sessions at once (from the syllabus import preview). */
-export async function bulkCreateSessions(courseId: string, drafts: SessionDraft[]) {
+async function _bulkCreateSessions(courseId: string, drafts: SessionDraft[]) {
   const mgr = await requireCourseManager(courseId);
   const svc = createServiceRoleClient();
   let next = await nextSessionNumber(svc, courseId);
@@ -166,7 +181,7 @@ export async function bulkCreateSessions(courseId: string, drafts: SessionDraft[
 }
 
 /** Read a syllabus PDF and propose sessions (nothing is saved yet). */
-export async function extractSessionsFromSyllabus(
+async function _extractSessionsFromSyllabus(
   resourceId: string,
 ): Promise<SyllabusExtraction> {
   const svc = createServiceRoleClient();
@@ -229,7 +244,7 @@ export async function extractSessionsFromSyllabus(
  * converted the transcript file to compact text; we re-normalise it here so a
  * raw upload is also accepted.
  */
-export async function saveRecording(input: {
+async function _saveRecording(input: {
   sessionId: string;
   recordingUrl: string | null;
   transcript?: { filename: string; text: string } | null;
@@ -282,7 +297,7 @@ export async function saveRecording(input: {
 }
 
 /** Compare the transcript with the session plan (and the whole outline). */
-export async function analyzeSession(sessionId: string) {
+async function _analyzeSession(sessionId: string) {
   const { svc, mgr, session } = await requireSession(sessionId);
 
   const [{ data: transcript }, { data: course }, { data: outlineRows }] = await Promise.all([
@@ -343,7 +358,7 @@ export async function analyzeSession(sessionId: string) {
     if (error) throw new Error(error.message);
     await auditLog(mgr.userId, "analyze_session", "course_session", sessionId);
     revalidateCourse(session.course_id, sessionId);
-    return { ok: true as const };
+    return null;
   } catch (e) {
     console.error("[analyzeSession] failed", e);
     const message = isAiNotEnabled(e)
@@ -354,12 +369,12 @@ export async function analyzeSession(sessionId: string) {
       .update({ status: "failed", error: message, updated_at: new Date().toISOString() })
       .eq("session_id", sessionId);
     revalidateCourse(session.course_id, sessionId);
-    return { ok: false as const, error: message };
+    throw new Error(message);
   }
 }
 
 /** Teacher edits: the student-facing summary and per-item coverage. */
-export async function saveReview(input: {
+async function _saveReview(input: {
   sessionId: string;
   summary: string;
   items: { item: string; status: "covered" | "partial" | "not_covered"; timestamp: string | null; evidence: string }[];
@@ -389,7 +404,7 @@ export async function saveReview(input: {
 }
 
 /** Make the reviewed notes visible to students (and notify them). */
-export async function setPublished(sessionId: string, publish: boolean) {
+async function _setPublished(sessionId: string, publish: boolean) {
   const { svc, mgr, session } = await requireSession(sessionId);
   const { data: rec } = await svc
     .from("session_recordings")
@@ -435,4 +450,33 @@ export async function setPublished(sessionId: string, publish: boolean) {
     );
   }
   revalidateCourse(session.course_id, sessionId);
+}
+
+// ── Public actions (errors returned, not thrown) ──────────────────────────────
+export async function createSession(formData: FormData) {
+  return act(() => _createSession(formData));
+}
+export async function updateSession(formData: FormData) {
+  return act(() => _updateSession(formData));
+}
+export async function deleteSession(formData: FormData) {
+  return act(() => _deleteSession(formData));
+}
+export async function bulkCreateSessions(courseId: string, drafts: SessionDraft[]) {
+  return act(() => _bulkCreateSessions(courseId, drafts));
+}
+export async function extractSessionsFromSyllabus(resourceId: string) {
+  return act(() => _extractSessionsFromSyllabus(resourceId));
+}
+export async function saveRecording(input: Parameters<typeof _saveRecording>[0]) {
+  return act(() => _saveRecording(input));
+}
+export async function analyzeSession(sessionId: string) {
+  return act(() => _analyzeSession(sessionId));
+}
+export async function saveReview(input: Parameters<typeof _saveReview>[0]) {
+  return act(() => _saveReview(input));
+}
+export async function setPublished(sessionId: string, publish: boolean) {
+  return act(() => _setPublished(sessionId, publish));
 }
