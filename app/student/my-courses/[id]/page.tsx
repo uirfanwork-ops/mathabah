@@ -27,6 +27,7 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { formatDate } from "@/lib/utils";
 import { groupByCategory } from "@/lib/assessment-categories";
+import { StudentSessions } from "@/components/curriculum/StudentSessions";
 
 export const metadata = { title: "Course · Student" };
 
@@ -106,6 +107,7 @@ export default async function StudentCourseDetailPage({
     { data: grades },
     { data: attendance },
     { data: resources },
+    { data: sessionRows },
   ] = await Promise.all([
     supabase
       .from("assessments")
@@ -123,9 +125,15 @@ export default async function StudentCourseDetailPage({
       .order("session_date", { ascending: false }),
     supabase
       .from("course_resources")
-      .select("id, name, description, file_url, link_url, created_at")
+      .select("id, name, description, file_url, link_url, created_at, kind, session_id")
       .eq("course_id", params.id)
       .order("created_at", { ascending: false }),
+    supabase
+      .from("course_sessions")
+      .select("id, session_number, session_date, topic, planned_content, session_recordings(status, analysis, recording_url, summary)")
+      .eq("course_id", params.id)
+      .order("session_date", { ascending: true, nullsFirst: false })
+      .order("session_number", { ascending: true }),
   ]);
 
   const gradeByAssessment = new Map<
@@ -198,13 +206,25 @@ export default async function StudentCourseDetailPage({
         )}
       </div>
 
-      <Tabs defaultValue="grades">
-        <TabsList>
+      <Tabs defaultValue="sessions">
+        <TabsList className="h-auto flex-wrap">
+          <TabsTrigger value="sessions">Sessions</TabsTrigger>
           <TabsTrigger value="grades">Grades</TabsTrigger>
           <TabsTrigger value="attendance">Attendance</TabsTrigger>
           <TabsTrigger value="resources">Resources</TabsTrigger>
           <TabsTrigger value="info">Course info</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="sessions">
+          <Card>
+            <CardHeader>
+              <CardTitle>Course outline &amp; class notes</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <StudentSessions sessions={(sessionRows ?? []) as any} resources={resources ?? []} />
+            </CardContent>
+          </Card>
+        </TabsContent>
 
         <TabsContent value="grades">
           <Card>

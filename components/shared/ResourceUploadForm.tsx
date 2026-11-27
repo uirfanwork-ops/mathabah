@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { UploadCloud } from "lucide-react";
 
@@ -21,11 +21,24 @@ import { Textarea } from "@/components/ui/textarea";
 export function ResourceUploadForm({
   courseId,
   mode,
+  sessionId,
+  kind = "resource",
+  heading = "Share a document or link",
+  accept = ".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.rtf,.odt,.zip,image/*,audio/*,video/*",
+  defaultName,
 }: {
   courseId: string;
   mode: "teacher" | "admin";
+  /** Attach the file to one curriculum session. */
+  sessionId?: string;
+  /** "syllabus" marks the course outline PDF. */
+  kind?: "resource" | "syllabus";
+  heading?: string;
+  accept?: string;
+  defaultName?: string;
 }) {
   const router = useRouter();
+  const uid = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const [isPending, startTransition] = useTransition();
   const [progress, setProgress] = useState<string | null>(null);
@@ -75,6 +88,8 @@ export function ResourceUploadForm({
         payload.set("description", String(fd.get("description") ?? ""));
         if (fileUrl) payload.set("file_url", fileUrl);
         if (linkUrl) payload.set("link_url", linkUrl);
+        payload.set("kind", kind);
+        if (sessionId) payload.set("session_id", sessionId);
         if (mode === "admin") await adminAddCourseResource(payload);
         else await addCourseResource(payload);
 
@@ -96,36 +111,36 @@ export function ResourceUploadForm({
       className="grid gap-4 rounded-lg border border-brand-gold/30 bg-brand-gold/5 p-4"
     >
       <div className="text-xs font-semibold uppercase tracking-wider text-brand-gold">
-        Share a document or link
+        {heading}
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor={`res-name-${courseId}`}>Name</Label>
-          <Input id={`res-name-${courseId}`} name="name" required placeholder="Week 1 handout" />
+          <Label htmlFor={`res-name-${uid}`}>Name</Label>
+          <Input id={`res-name-${uid}`} name="name" required placeholder="Week 1 handout" defaultValue={defaultName} />
         </div>
         <div className="space-y-2">
-          <Label htmlFor={`res-file-${courseId}`}>Upload file</Label>
+          <Label htmlFor={`res-file-${uid}`}>Upload file</Label>
           <Input
-            id={`res-file-${courseId}`}
+            id={`res-file-${uid}`}
             name="file"
             type="file"
-            accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.rtf,.odt,.zip,image/*,audio/*,video/*"
+            accept={accept}
             className="cursor-pointer file:mr-3 file:rounded-md file:border-0 file:bg-brand-crimson file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-brand-parchment"
           />
           <p className="text-xs text-muted-foreground">PDF, Word, PowerPoint, images… up to 50 MB.</p>
         </div>
         <div className="space-y-2 md:col-span-2">
-          <Label htmlFor={`res-link-${courseId}`}>Or paste a link</Label>
+          <Label htmlFor={`res-link-${uid}`}>Or paste a link</Label>
           <Input
-            id={`res-link-${courseId}`}
+            id={`res-link-${uid}`}
             name="link_url"
             type="url"
             placeholder="https://… (YouTube, Google Doc, article)"
           />
         </div>
         <div className="space-y-2 md:col-span-2">
-          <Label htmlFor={`res-desc-${courseId}`}>Note for students (optional)</Label>
-          <Textarea id={`res-desc-${courseId}`} name="description" rows={2} />
+          <Label htmlFor={`res-desc-${uid}`}>Note for students (optional)</Label>
+          <Textarea id={`res-desc-${uid}`} name="description" rows={2} />
         </div>
       </div>
       {message && (

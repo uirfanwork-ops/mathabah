@@ -14,6 +14,8 @@ const nextConfig = {
   // server or edge runtimes.
   experimental: {
     serverComponentsExternalPackages: ["@react-pdf/renderer"],
+    // Class transcripts are sent to server actions (≈ 0.2–1 MB for a long class).
+    serverActions: { bodySizeLimit: "4mb" },
   },
 };
 
