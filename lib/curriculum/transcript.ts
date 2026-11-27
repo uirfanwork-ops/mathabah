@@ -43,9 +43,15 @@ export function parseTranscript(raw: string): ParsedTranscript {
   const looksTimed = lines.some((l) => TIME_RE.test(l.trim()));
 
   if (!looksTimed) {
-    // Plain text: keep it, just normalise whitespace.
+    // Plain text (or text we already compacted): keep it, normalise whitespace,
+    // and take the duration from the last "[hh:mm:ss]" marker if there is one.
     const text = lines.map((l) => l.trim()).filter(Boolean).join("\n");
-    return { text, durationSeconds: null, lineCount: text ? text.split("\n").length : 0 };
+    let durationSeconds: number | null = null;
+    for (const m of text.matchAll(/^\[(\d{1,2}:\d{2}(?::\d{2})?)\]/gm)) {
+      const secs = parseTimestamp(m[1]);
+      if (secs !== null && (durationSeconds === null || secs > durationSeconds)) durationSeconds = secs;
+    }
+    return { text, durationSeconds, lineCount: text ? text.split("\n").length : 0 };
   }
 
   type Cue = { start: number; end: number; speaker: string | null; text: string };

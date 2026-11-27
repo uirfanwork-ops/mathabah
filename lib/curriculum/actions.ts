@@ -247,7 +247,7 @@ async function _extractSessionsFromSyllabus(
 async function _saveRecording(input: {
   sessionId: string;
   recordingUrl: string | null;
-  transcript?: { filename: string; text: string } | null;
+  transcript?: { filename: string; text: string; durationSeconds?: number | null } | null;
 }) {
   const { svc, mgr, session } = await requireSession(input.sessionId);
 
@@ -270,7 +270,12 @@ async function _saveRecording(input: {
         session_id: session.id,
         filename: input.transcript.filename?.slice(0, 200) ?? null,
         transcript_text: text,
-        duration_seconds: parsed.durationSeconds,
+        duration_seconds:
+          typeof input.transcript.durationSeconds === "number" &&
+          input.transcript.durationSeconds > 0 &&
+          input.transcript.durationSeconds < 86_400
+            ? Math.round(input.transcript.durationSeconds)
+            : parsed.durationSeconds,
         updated_at: new Date().toISOString(),
       },
       { onConflict: "session_id" },

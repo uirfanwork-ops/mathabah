@@ -50,13 +50,13 @@ export function RecordingPanel({
 
     startTransition(async () => {
       try {
-        let transcript: { filename: string; text: string } | null = null;
+        let transcript: { filename: string; text: string; durationSeconds: number | null } | null = null;
         if (file && file.size > 0) {
           if (file.size > 15 * 1024 * 1024) throw new Error("Transcript file is too large (max 15 MB).");
           setStep("Reading transcript…");
           const parsed = parseTranscript(await file.text());
           if (parsed.text.length < 200) throw new Error("That file doesn't look like a class transcript.");
-          transcript = { filename: file.name, text: parsed.text };
+          transcript = { filename: file.name, text: parsed.text, durationSeconds: parsed.durationSeconds };
         }
         setStep("Saving…");
         const { transcriptSaved } = unwrap(await saveRecording({ sessionId, recordingUrl: url || null, transcript }));
