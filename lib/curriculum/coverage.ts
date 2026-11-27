@@ -16,6 +16,7 @@ export interface StoredAnalysis {
   best_match_session_number?: number | null;
   match_confidence?: "high" | "medium" | "low";
   note?: string | null;
+  model?: string;
 }
 
 export type RecordingStatus = "pending" | "processing" | "needs_review" | "published" | "failed";

@@ -6,8 +6,37 @@ import { z } from "zod";
  * (`provider/model` strings). On Vercel the gateway authenticates with the
  * deployment's OIDC token automatically; locally set AI_GATEWAY_API_KEY.
  */
-export const CURRICULUM_MODEL =
-  process.env.CURRICULUM_AI_MODEL ?? "anthropic/claude-sonnet-5.5";
+/**
+ * Models tried in order. The first is the best quality; if the team's AI
+ * Gateway plan doesn't allow it (e.g. free tier) we fall back to the next,
+ * and remember the one that worked for the life of the server instance.
+ * Override the whole list with CURRICULUM_AI_MODELS="a/b,c/d".
+ */
+const MODELS = (
+  process.env.CURRICULUM_AI_MODELS ??
+  process.env.CURRICULUM_AI_MODEL ??
+  "anthropic/claude-sonnet-5.5,anthropic/claude-haiku-5.5,anthropic/claude-haiku-4.5,google/gemini-3-flash,openai/gpt-4.1-mini"
+)
+  .split(",")
+  .map((m) => m.trim())
+  .filter(Boolean);
+let preferred = 0;
+
+/** Run `fn(model)` against each model until one succeeds. */
+async function withModelFallback<T>(fn: (model: string) => Promise<T>): Promise<{ result: T; model: string }> {
+  let lastError: unknown;
+  for (let i = preferred; i < MODELS.length; i++) {
+    try {
+      const result = await fn(MODELS[i]);
+      preferred = i;
+      return { result, model: MODELS[i] };
+    } catch (e) {
+      lastError = e;
+      console.warn(`[curriculum-ai] ${MODELS[i]} failed:`, e instanceof Error ? e.message.slice(0, 300) : e);
+    }
+  }
+  throw lastError ?? new Error("No AI model available");
+}
 
 // ── Coverage analysis ────────────────────────────────────────────────────────
 
@@ -56,7 +85,7 @@ export async function analyzeCoverage(input: {
   outline: OutlineSession[];
   target: OutlineSession;
   transcript: string;
-}): Promise<CoverageAnalysis> {
+}): Promise<CoverageAnalysis & { model: string }> {
   const outline = input.outline
     .map(
       (s) =>
@@ -65,8 +94,8 @@ export async function analyzeCoverage(input: {
     )
     .join("\n");
 
-  const { object } = await generateObject({
-    model: CURRICULUM_MODEL,
+  const { result: object, model } = await withModelFallback(async (m) => (await generateObject({
+    model: m,
     schema: coverageSchema,
     maxOutputTokens: 8000,
     system:
@@ -86,8 +115,8 @@ export async function analyzeCoverage(input: {
       `Planned items (return exactly one entry per item, same order):\n` +
       input.target.items.map((i, n) => `${n + 1}. ${i}`).join("\n") +
       `\n\nTRANSCRIPT\n${input.transcript}`,
-  });
-  return object;
+  })).object);
+  return { ...object, model };
 }
 
 // ── Syllabus extraction ──────────────────────────────────────────────────────
@@ -114,8 +143,8 @@ export async function extractSyllabus(input: {
   schedule: string | null;
   pdf: Uint8Array;
 }): Promise<SyllabusExtraction> {
-  const { object } = await generateObject({
-    model: CURRICULUM_MODEL,
+  const { result: object } = await withModelFallback(async (m) => (await generateObject({
+    model: m,
     schema: syllabusSchema,
     maxOutputTokens: 16000,
     system:
@@ -140,6 +169,6 @@ export async function extractSyllabus(input: {
         ],
       },
     ],
-  });
+  })).object);
   return object;
 }

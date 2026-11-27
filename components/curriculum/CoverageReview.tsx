@@ -77,6 +77,9 @@ export function CoverageReview({
           </div>
         )}
         <Badge variant={published ? "success" : "warning"}>{published ? "Published" : "Not published yet"}</Badge>
+        {analysis.model && (
+          <span className="text-xs text-muted-foreground">Analysed by {analysis.model.split("/").pop()}</span>
+        )}
       </div>
 
       {analysis.best_match_session_number != null && (
