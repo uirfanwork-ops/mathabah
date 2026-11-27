@@ -15,7 +15,7 @@ import { z } from "zod";
 const MODELS = (
   process.env.CURRICULUM_AI_MODELS ??
   process.env.CURRICULUM_AI_MODEL ??
-  "anthropic/claude-sonnet-5.5,anthropic/claude-haiku-5.5,anthropic/claude-haiku-4.5,google/gemini-3-flash,openai/gpt-4.1-mini"
+  "anthropic/claude-sonnet-5.5,anthropic/claude-haiku-5.5"
 )
   .split(",")
   .map((m) => m.trim())
@@ -36,6 +36,12 @@ async function withModelFallback<T>(fn: (model: string) => Promise<T>): Promise<
     }
   }
   throw lastError ?? new Error("No AI model available");
+}
+
+/** True when the failure is the Gateway plan/billing, not a transient error. */
+export function isAiNotEnabled(e: unknown) {
+  const msg = e instanceof Error ? `${e.name} ${e.message}` : String(e);
+  return /free tier|RestrictedModels|credits|no_providers_available|AI_GATEWAY|OIDC|unauthori[sz]ed|401|403/i.test(msg);
 }
 
 // ── Coverage analysis ────────────────────────────────────────────────────────
@@ -141,6 +147,8 @@ export async function extractSyllabus(input: {
   courseName: string;
   startDate: string | null;
   schedule: string | null;
+  /** Extracted text; when empty (scanned PDF) the file itself is sent. */
+  text: string;
   pdf: Uint8Array;
 }): Promise<SyllabusExtraction> {
   const { result: object } = await withModelFallback(async (m) => (await generateObject({
@@ -163,9 +171,12 @@ export async function extractSyllabus(input: {
               `Course: ${input.courseName}\n` +
               `Course start date: ${input.startDate ?? "unknown"}\n` +
               `Schedule: ${input.schedule ?? "unknown"}\n\n` +
-              "Extract the session-by-session outline from this syllabus.",
+              "Extract the session-by-session outline from this syllabus." +
+              (input.text.trim().length > 100 ? `\n\nSYLLABUS TEXT\n${input.text.slice(0, 200_000)}` : ""),
           },
-          { type: "file", data: input.pdf, mediaType: "application/pdf" },
+          ...(input.text.trim().length > 100
+            ? []
+            : [{ type: "file" as const, data: input.pdf, mediaType: "application/pdf" }]),
         ],
       },
     ],

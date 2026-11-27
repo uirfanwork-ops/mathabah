@@ -13,8 +13,13 @@ import { createServiceRoleClient } from "@/lib/supabase/server";
 import {
   analyzeCoverage,
   extractSyllabus,
+  isAiNotEnabled,
   type SyllabusExtraction,
 } from "@/lib/curriculum/ai";
+
+const AI_OFF_MESSAGE =
+  "Automatic analysis isn't switched on for this portal yet (the AI service needs credits). " +
+  "You can still write the class notes yourself below.";
 import { parseTranscript, plannedItems } from "@/lib/curriculum/transcript";
 
 // Transcripts beyond this are truncated (≈ 6+ hours of speech).
@@ -187,16 +192,31 @@ export async function extractSessionsFromSyllabus(
     .eq("id", resource.course_id)
     .single();
 
+  const pdf = new Uint8Array(await blob.arrayBuffer());
+  let text = "";
+  try {
+    const { extractText, getDocumentProxy } = await import("unpdf");
+    const doc = await getDocumentProxy(new Uint8Array(pdf));
+    text = (await extractText(doc, { mergePages: true })).text as string;
+  } catch (e) {
+    console.warn("[extractSessionsFromSyllabus] text extraction failed; sending the file", e);
+  }
+
   try {
     return await extractSyllabus({
       courseName: course?.name ?? "Course",
       startDate: course?.start_date ?? null,
       schedule: course?.schedule ?? null,
-      pdf: new Uint8Array(await blob.arrayBuffer()),
+      text,
+      pdf,
     });
   } catch (e) {
     console.error("[extractSessionsFromSyllabus] AI call failed", e);
-    throw new Error("Couldn't read the syllabus automatically. You can still add sessions by hand.");
+    throw new Error(
+      isAiNotEnabled(e)
+        ? "Reading syllabi automatically isn't switched on for this portal yet (the AI service needs credits). Add the sessions by hand below."
+        : "Couldn't read the syllabus automatically. You can still add sessions by hand.",
+    );
   }
 }
 
@@ -326,16 +346,15 @@ export async function analyzeSession(sessionId: string) {
     return { ok: true as const };
   } catch (e) {
     console.error("[analyzeSession] failed", e);
+    const message = isAiNotEnabled(e)
+      ? AI_OFF_MESSAGE
+      : "The automatic analysis didn't finish. Try again in a minute, or write the notes yourself below.";
     await svc
       .from("session_recordings")
-      .update({
-        status: "failed",
-        error: "The automatic analysis didn't finish. Try again in a minute.",
-        updated_at: new Date().toISOString(),
-      })
+      .update({ status: "failed", error: message, updated_at: new Date().toISOString() })
       .eq("session_id", sessionId);
     revalidateCourse(session.course_id, sessionId);
-    return { ok: false as const, error: "The automatic analysis didn't finish. Try again in a minute." };
+    return { ok: false as const, error: message };
   }
 }
 
@@ -351,15 +370,19 @@ export async function saveReview(input: {
 
   const { data: rec } = await svc
     .from("session_recordings")
-    .select("analysis")
+    .select("analysis, status")
     .eq("session_id", session.id)
     .maybeSingle();
   const analysis = { ...((rec?.analysis as object) ?? {}), items: input.items.slice(0, 100) };
+  const status = rec?.status === "published" ? "published" : "needs_review";
 
+  // Upsert so a teacher can write notes by hand without any transcript/AI.
   const { error } = await svc
     .from("session_recordings")
-    .update({ summary, analysis, updated_at: new Date().toISOString() })
-    .eq("session_id", session.id);
+    .upsert(
+      { session_id: session.id, summary, analysis, status, error: null, updated_at: new Date().toISOString() },
+      { onConflict: "session_id" },
+    );
   if (error) throw new Error(error.message);
   await auditLog(mgr.userId, "review_session", "course_session", session.id);
   revalidateCourse(session.course_id, session.id);

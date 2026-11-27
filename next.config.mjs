@@ -13,7 +13,7 @@ const nextConfig = {
   // bindings. Keep it external so Next.js doesn't try to bundle it into the
   // server or edge runtimes.
   experimental: {
-    serverComponentsExternalPackages: ["@react-pdf/renderer"],
+    serverComponentsExternalPackages: ["@react-pdf/renderer", "unpdf"],
     // Class transcripts are sent to server actions (≈ 0.2–1 MB for a long class).
     serverActions: { bodySizeLimit: "4mb" },
   },

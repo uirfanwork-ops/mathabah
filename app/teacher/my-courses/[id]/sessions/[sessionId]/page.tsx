@@ -15,6 +15,7 @@ import {
   type RecordingRow,
   type StoredAnalysis,
 } from "@/lib/curriculum/coverage";
+import { plannedItems } from "@/lib/curriculum/transcript";
 import { createClient } from "@/lib/supabase/server";
 import { getTeacherIdentity } from "@/lib/teacher/identity";
 
@@ -139,10 +140,27 @@ export default async function TeacherSessionPage({
               otherSessionHref={other ? `/teacher/my-courses/${course.id}/sessions/${other.id}` : null}
             />
           ) : (
-            <p className="text-sm text-muted-foreground">
-              Upload the class transcript above. The portal compares it with the planned content below and
-              drafts a summary for you to review before students see it.
-            </p>
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Upload the class transcript above and the portal drafts this for you by comparing it with the
+                plan. Or fill it in yourself: mark what was covered and write a short summary for students.
+              </p>
+              <CoverageReview
+                key="manual"
+                sessionId={session.id}
+                analysis={{
+                  items: plannedItems(session.planned_content, session.topic).map((item) => ({
+                    item,
+                    status: "not_covered" as const,
+                    timestamp: null,
+                    evidence: "",
+                  })),
+                }}
+                summary={rec?.summary ?? ""}
+                published={rec?.status === "published"}
+                otherSessionHref={null}
+              />
+            </div>
           )}
         </CardContent>
       </Card>
