@@ -15,7 +15,7 @@ import { z } from "zod";
 const MODELS = (
   process.env.CURRICULUM_AI_MODELS ??
   process.env.CURRICULUM_AI_MODEL ??
-  "anthropic/claude-sonnet-5.5,anthropic/claude-haiku-5.5,nvidia/nemotron-3.5-lightning-free"
+  "anthropic/claude-sonnet-5.5,anthropic/claude-haiku-5.5"
 )
   .split(",")
   .map((m) => m.trim())
