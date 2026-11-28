@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { AttendanceSheet } from "@/components/teacher/AttendanceSheet";
+import { TeacherCurriculum, type CurriculumSession } from "@/components/curriculum/TeacherCurriculum";
 import { ClassMessageForm } from "@/components/teacher/ClassMessageForm";
 import { CourseResources } from "@/components/teacher/CourseResources";
 import { GradeEntry } from "@/components/teacher/GradeEntry";
@@ -27,6 +28,8 @@ import { createClient } from "@/lib/supabase/server";
 import { getTeacherIdentity } from "@/lib/teacher/identity";
 
 export const metadata = { title: "Course" };
+// Syllabus import runs an AI call from this page.
+export const maxDuration = 300;
 
 export default async function TeacherCourseDetailPage({
   params,
@@ -83,6 +86,7 @@ export default async function TeacherCourseDetailPage({
     { data: assessments },
     { data: grades },
     { data: resources },
+    { data: sessionRows },
   ] = await Promise.all([
     supabase
       .from("assessments")
@@ -97,10 +101,30 @@ export default async function TeacherCourseDetailPage({
       .eq("assessment.course_id", course.id),
     supabase
       .from("course_resources")
-      .select("id, name, description, file_url, link_url, created_at")
+      .select("id, name, description, file_url, link_url, created_at, kind, session_id")
       .eq("course_id", course.id)
       .order("created_at", { ascending: false }),
+    supabase
+      .from("course_sessions")
+      .select("id, session_number, session_date, topic, planned_content, session_recordings(status, analysis, recording_url)")
+      .eq("course_id", course.id)
+      .order("session_date", { ascending: true, nullsFirst: false })
+      .order("session_number", { ascending: true }),
   ]);
+
+  const curriculumSessions = (sessionRows ?? []) as unknown as CurriculumSession[];
+  const { data: transcriptRows } = curriculumSessions.length
+    ? await supabase
+        .from("session_transcripts")
+        .select("session_id")
+        .in("session_id", curriculumSessions.map((s) => s.id))
+    : { data: [] as { session_id: string }[] };
+  const transcriptIds = new Set((transcriptRows ?? []).map((t) => t.session_id));
+  const fileCounts = new Map<string, number>();
+  for (const r of resources ?? []) {
+    if (r.session_id) fileCounts.set(r.session_id, (fileCounts.get(r.session_id) ?? 0) + 1);
+  }
+  const syllabi = (resources ?? []).filter((r) => r.kind === "syllabus");
 
   const existingGrades: Record<
     string,
@@ -168,14 +192,25 @@ export default async function TeacherCourseDetailPage({
         </Button>
       </div>
 
-      <Tabs defaultValue="students">
-        <TabsList>
+      <Tabs defaultValue="curriculum">
+        <TabsList className="h-auto flex-wrap">
+          <TabsTrigger value="curriculum">Curriculum</TabsTrigger>
           <TabsTrigger value="students">Students</TabsTrigger>
           <TabsTrigger value="attendance">Attendance</TabsTrigger>
           <TabsTrigger value="grades">Grades</TabsTrigger>
           <TabsTrigger value="resources">Resources</TabsTrigger>
-            <TabsTrigger value="message">Message class</TabsTrigger>
+          <TabsTrigger value="message">Message class</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="curriculum">
+          <TeacherCurriculum
+            courseId={course.id}
+            sessions={curriculumSessions}
+            syllabi={syllabi}
+            transcriptIds={transcriptIds}
+            fileCounts={fileCounts}
+          />
+        </TabsContent>
 
         <TabsContent value="students">
           <Card>

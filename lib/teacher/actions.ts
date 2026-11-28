@@ -419,6 +419,16 @@ export async function addCourseResource(formData: FormData) {
   if (!fileUrl && !linkUrl) {
     throw new Error("Provide at least a file URL or a link URL");
   }
+  const kind = formData.get("kind") === "syllabus" ? "syllabus" : "resource";
+  const sessionId = String(formData.get("session_id") ?? "").trim() || null;
+  if (sessionId) {
+    const { data: sess } = await createServiceRoleClient()
+      .from("course_sessions")
+      .select("course_id")
+      .eq("id", sessionId)
+      .maybeSingle();
+    if (!sess || sess.course_id !== courseId) throw new Error("Session not found in this course");
+  }
 
   await assertTeacherOwnsCourse(courseId, teacher.id, teacher.isAdmin);
 
@@ -429,6 +439,8 @@ export async function addCourseResource(formData: FormData) {
     file_url: fileUrl,
     link_url: linkUrl,
     uploaded_by: profile.id,
+    kind,
+    session_id: sessionId,
   });
   if (error) throw error;
 
